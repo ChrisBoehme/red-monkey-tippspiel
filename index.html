@@ -1885,51 +1885,73 @@
       const tbody = document.getElementById("leaderboardBody");
       if (!tbody) return;
 
-      const rootSnap = await db.ref("tippspiel").once("value");
-      const rootData = rootSnap.val() || {};
-      const profiles = rootData.profiles || allProfiles || {};
-      const results = rootData.results || officialResults || {};
+      tbody.innerHTML = `<div class="board-empty">Lade Tabelle…</div>`;
 
-      const sPlatz = rootData.sonderergebnis;
-      const sHr = rootData.sonderergebnis_hr;
-      const sTs = (rootData.sonderergebnis_ts || "").toString().trim().toLowerCase();
+      try {
+        // 1. Profile, Ergebnisse und Sonderergebnisse parallel laden
+        const [profilesSnap, resultsSnap, sPlatzSnap, sHrSnap, sTsSnap] = await Promise.all([
+          db.ref("tippspiel/profiles").once("value"),
+          db.ref("tippspiel/results").once("value"),
+          db.ref("tippspiel/sonderergebnis").once("value"),
+          db.ref("tippspiel/sonderergebnis_hr").once("value"),
+          db.ref("tippspiel/sonderergebnis_ts").once("value")
+        ]);
 
-      const rows = Object.keys(profiles).map((uid) => {
-        const name = profiles[uid]?.displayName || "Unbekannt";
-        const tips = rootData["tips:" + uid] || {};
-        let exact = 0, total = 0;
+        const profiles = profilesSnap.val() || allProfiles || {};
+        const results = resultsSnap.val() || officialResults || {};
+        const sPlatz = sPlatzSnap.val();
+        const sHr = sHrSnap.val();
+        const sTs = (sTsSnap.val() || "").toString().trim().toLowerCase();
 
-        Object.keys(results).forEach((mId) => {
-          const res = results[mId];
-          const tip = tips[mId];
-          if (!res || !tip || tip.home === "" || tip.away === "") return;
-          const pts = calculatePoints(tip, res);
-          total += pts;
-          if (pts === 4) exact++;
-        });
+        const uids = Object.keys(profiles);
+        if (uids.length === 0) {
+          tbody.innerHTML = `<div class="board-empty">Noch keine Tipper registriert.</div>`;
+          return;
+        }
 
-        if (sPlatz && Number(rootData["sondertipp:" + uid]) === Number(sPlatz)) total += 10;
-        if (sHr && Number(rootData["sondertipp_hr:" + uid]) === Number(sHr)) total += 8;
-        if (sTs && (rootData["sondertipp_ts:" + uid] || "").toString().trim().toLowerCase() === sTs) total += 8;
+        // 2. Tipps und Sondertipps pro registriertem Spieler laden
+        const rows = await Promise.all(uids.map(async (uid) => {
+          const name = profiles[uid]?.displayName || "Unbekannt";
+          const [tipsSnap, pSnap, hrSnap, tsSnap] = await Promise.all([
+            db.ref("tippspiel/tips:" + uid).once("value"),
+            db.ref("tippspiel/sondertipp:" + uid).once("value"),
+            db.ref("tippspiel/sondertipp_hr:" + uid).once("value"),
+            db.ref("tippspiel/sondertipp_ts:" + uid).once("value")
+          ]);
 
-        return { uid, name, exact, total };
-      });
+          const tips = tipsSnap.val() || {};
+          let exact = 0, total = 0;
 
-      if (rows.length === 0) {
-        tbody.innerHTML = `<div class="board-empty">Noch keine Tipper registriert.</div>`;
-        return;
+          Object.keys(results).forEach((mId) => {
+            const res = results[mId];
+            const tip = tips[mId];
+            if (!res || !tip || tip.home === "" || tip.away === "") return;
+            const pts = calculatePoints(tip, res);
+            total += pts;
+            if (pts === 4) exact++;
+          });
+
+          if (sPlatz && Number(pSnap.val()) === Number(sPlatz)) total += 10;
+          if (sHr && Number(hrSnap.val()) === Number(sHr)) total += 8;
+          if (sTs && (tsSnap.val() || "").toString().trim().toLowerCase() === sTs) total += 8;
+
+          return { uid, name, exact, total };
+        }));
+
+        rows.sort((a, b) => b.total - a.total || b.exact - a.exact || a.name.localeCompare(b.name));
+
+        tbody.innerHTML = rows.map((r, idx) => `
+          <div class="board-row ${idx === 0 ? 'rank1' : ''}">
+            <div class="rank">${idx + 1}</div>
+            <div class="name ${r.uid === currentUser?.uid ? 'me' : ''}">${escapeHtml(r.name)}</div>
+            <div class="hits">${r.exact}</div>
+            <div class="pts">${r.total}</div>
+          </div>
+        `).join("");
+      } catch (err) {
+        console.error("Fehler beim Laden der Tabelle:", err);
+        tbody.innerHTML = `<div class="board-empty" style="color:var(--red);">Fehler beim Laden der Tabelle: ${escapeHtml(err.message || err.code || "Unbekannt")}</div>`;
       }
-
-      rows.sort((a, b) => b.total - a.total || b.exact - a.exact || a.name.localeCompare(b.name));
-
-      tbody.innerHTML = rows.map((r, idx) => `
-        <div class="board-row ${idx === 0 ? 'rank1' : ''}">
-          <div class="rank">${idx + 1}</div>
-          <div class="name ${r.uid === currentUser?.uid ? 'me' : ''}">${escapeHtml(r.name)}</div>
-          <div class="hits">${r.exact}</div>
-          <div class="pts">${r.total}</div>
-        </div>
-      `).join("");
     }
 
     // ==================== ADMIN BEREICH ====================
