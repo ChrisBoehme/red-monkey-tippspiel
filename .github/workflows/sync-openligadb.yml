@@ -2,11 +2,11 @@ name: Sync OpenLigaDB to Firebase
 
 on:
   schedule:
-    # Läuft an Spieltagen (Fr, Sa, So) alle 30 Min. zwischen 15:00 und 22:30 UTC
-    - cron: "*/30 15-22 * * 5,6,0"
-    # Zusätzlich einmal täglich um 06:00 UTC für Nachholspiele / Spielplan-Updates
+    # 1. Täglicher Basis-Sync um 06:00 UTC (07:00 MEZ / 08:00 MESZ) für Spielplan-Updates
     - cron: "0 6 * * *"
-  # Ermöglicht manuelles Starten über den "Run workflow"-Button in GitHub
+    # 2. Spieltags-Taktung: Alle 10 Min. Fr–So (14:00–22:50 UTC) & Di/Mi (17:00–22:50 UTC für englische Wochen)
+    - cron: "*/10 14-22 * * 5,6,0"
+    - cron: "*/10 17-22 * * 2,3"
   workflow_dispatch:
 
 jobs:
@@ -16,16 +16,18 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
 
       - name: Firebase Admin SDK installieren
         run: npm install firebase-admin
 
-      - name: OpenLigaDB abrufen und in Firebase speichern
+      - name: Dynamischer OpenLigaDB Sync
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           FIREBASE_DB_URL: "https://red-monkeys-tippspiel-default-rtdb.europe-west1.firebasedatabase.app"
           OPENLIGA_URL: "https://api.openligadb.de/getmatchdata/bl1/2026/Union"
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_SCHEDULE: ${{ github.event.schedule }}
         run: |
           node -e '
             const admin = require("firebase-admin");
@@ -39,6 +41,39 @@ jobs:
             const db = admin.database();
 
             async function run() {
+              const now = Date.now();
+              const isManual = process.env.EVENT_NAME === "workflow_dispatch";
+              const isDailyRun = process.env.EVENT_SCHEDULE === "0 6 * * *";
+
+              // Vorhandene Spiele & Ergebnisse aus Firebase laden
+              const [matchesSnap, resultsSnap] = await Promise.all([
+                db.ref("tippspiel/matches").once("value"),
+                db.ref("tippspiel/results").once("value")
+              ]);
+
+              const existingMatchesObj = matchesSnap.val() || {};
+              const existingMatches = Array.isArray(existingMatchesObj)
+                ? existingMatchesObj
+                : Object.values(existingMatchesObj);
+              const mergedResults = resultsSnap.val() || {};
+
+              // Prüfen, ob gerade ein Spiel läuft oder noch kein Endergebnis vorliegt
+              // Zeitfenster: Ab Anstoß (-5 Min. Puffer) bis 3,5 Stunden nach Anstoß
+              const hasActiveOrPendingMatch = existingMatches.some((m) => {
+                if (!m || !m.id) return false;
+                const kickoff = m.kickoffMs || new Date(m.date).getTime();
+                const inMatchWindow = now >= (kickoff - 5 * 60 * 1000) && now <= (kickoff + 210 * 60 * 1000);
+                const overdueWithoutResult = now > kickoff && now <= (kickoff + 48 * 60 * 60 * 1000) && !mergedResults[m.id];
+                return inMatchWindow || overdueWithoutResult;
+              });
+
+              if (!isManual && !isDailyRun && !hasActiveOrPendingMatch && existingMatches.length > 0) {
+                console.log("Kein aktives Spiel und kein täglicher Sync-Lauf -> überspringe OpenLigaDB-Abruf.");
+                process.exit(0);
+              }
+
+              console.log("Starte OpenLigaDB-Abruf (Grund:", isManual ? "Manuell" : isDailyRun ? "Täglicher Sync" : "Spiel läuft / Ergebnis offen", ")");
+
               const resp = await fetch(process.env.OPENLIGA_URL);
               if (!resp.ok) throw new Error("OpenLigaDB HTTP " + resp.status);
               const rawMatches = await resp.json();
@@ -46,10 +81,6 @@ jobs:
               if (!Array.isArray(rawMatches) || rawMatches.length === 0) {
                 throw new Error("Keine Spieldaten von OpenLigaDB erhalten.");
               }
-
-              // Bestehende Ergebnisse laden (damit manuelle Admin-Korrekturen erhalten bleiben)
-              const existingSnap = await db.ref("tippspiel/results").once("value");
-              const mergedResults = existingSnap.val() || {};
 
               const matchesMap = {};
               let finishedCount = 0;
