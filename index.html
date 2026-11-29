@@ -522,6 +522,69 @@
       background: var(--steel-line);
     }
 
+    /* ---------- Collapsible Past Matchdays ---------- */
+    .past-matchday-details {
+      margin: 14px 0 8px;
+    }
+
+    .past-matchday-details:first-child {
+      margin-top: 4px;
+    }
+
+    .past-matchday-summary {
+      list-style: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 12px;
+      background: var(--paper-dim);
+      border: 1px solid var(--steel-line);
+      border-radius: 6px;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px;
+      color: var(--iron-soft);
+      user-select: none;
+    }
+
+    .past-matchday-summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .past-matchday-summary:hover {
+      border-color: var(--steel);
+    }
+
+    .past-summary-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .past-summary-chevron {
+      display: inline-block;
+      font-size: 9px;
+      transition: transform 0.15s ease;
+    }
+
+    .past-matchday-details[open] .past-summary-chevron {
+      transform: rotate(90deg);
+    }
+
+    .past-matchday-details[open] .past-matchday-summary {
+      margin-bottom: 8px;
+    }
+
+    .past-summary-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
     /* ---------- Sondertipp ---------- */
     .sonder-card {
       position: relative;
@@ -1720,6 +1783,9 @@
     function isUnionTeam(name) {
       return (name || "").toLowerCase().includes("union");
     }
+    
+    // Tracks old matchdays the user manually clicked open so Firebase updates don't re-collapse them
+    const manuallyExpandedMatchdays = new Set();
 
     function renderMatches() {
       const container = document.getElementById("matchesList");
@@ -1738,6 +1804,7 @@
         const hasTip = tip.home !== "" && tip.away !== "";
         const res = officialResults[m.id];
         const pts = (res && hasTip) ? calculatePoints(tip, res) : null;
+        const isPast = Boolean(res) || locked;
 
         let rivetClass = "rivet-status";
         if (pts !== null && pts > 0) rivetClass += " hit";
@@ -1747,14 +1814,6 @@
         if (pts === 4) badgeClass = "badge p4";
         else if (pts === 3) badgeClass = "badge p3";
         else if (pts === 2) badgeClass = "badge p2";
-
-        const label = document.createElement("div");
-        label.className = "spieltag-label";
-        label.textContent = `${m.md}. Spieltag`;
-        container.appendChild(label);
-
-        const card = document.createElement("div");
-        card.className = "plaque";
 
         const dateStr = new Date(m.date).toLocaleString("de-DE", {
           weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"
@@ -1788,6 +1847,8 @@
           `;
         }
 
+        const card = document.createElement("div");
+        card.className = "plaque";
         card.innerHTML = `
           <span class="${rivetClass}"></span>
           <div class="meta">
@@ -1800,7 +1861,46 @@
           </div>
           ${bodyHtml}
         `;
-        container.appendChild(card);
+
+        if (isPast) {
+          const details = document.createElement("details");
+          details.className = "past-matchday-details";
+          if (manuallyExpandedMatchdays.has(m.id)) {
+            details.open = true;
+          }
+
+          details.addEventListener("toggle", () => {
+            if (details.open) {
+              manuallyExpandedMatchdays.add(m.id);
+            } else {
+              manuallyExpandedMatchdays.delete(m.id);
+            }
+          });
+
+          const summaryStatus = res
+            ? `<span>${res.home}:${res.away}</span> <span class="${badgeClass}">${pts !== null ? `+${pts} Pkt` : "0 Pkt"}</span>`
+            : `<span>🔒 Läuft / Beendet</span>`;
+
+          const summary = document.createElement("summary");
+          summary.className = "past-matchday-summary";
+          summary.innerHTML = `
+            <span class="past-summary-left">
+              <span class="past-summary-chevron">▶</span>
+              ${m.md}. Spieltag
+            </span>
+            <span class="past-summary-right">${summaryStatus}</span>
+          `;
+
+          details.appendChild(summary);
+          details.appendChild(card);
+          container.appendChild(details);
+        } else {
+          const label = document.createElement("div");
+          label.className = "spieltag-label";
+          label.textContent = `${m.md}. Spieltag`;
+          container.appendChild(label);
+          container.appendChild(card);
+        }
       });
     }
 
