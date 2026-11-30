@@ -30,11 +30,12 @@ jobs:
           EVENT_SCHEDULE: ${{ github.event.schedule }}
         run: |
           node -e '
-            const admin = require("firebase-admin");
+            const { initializeApp, cert } = require("firebase-admin/app");
+            const { getDatabase, ServerValue } = require("firebase-admin/database");
             const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
 
-            admin.initializeApp({
-              credential: admin.credential.cert(serviceAccount),
+            initializeApp({
+              credential: cert(serviceAccount),
               databaseURL: process.env.FIREBASE_DB_URL
             });
 
