@@ -32,6 +32,7 @@ jobs:
           node -e '
             const { initializeApp, cert } = require("firebase-admin/app");
             const { getDatabase, ServerValue } = require("firebase-admin/database");
+
             const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
 
             initializeApp({
@@ -39,14 +40,13 @@ jobs:
               databaseURL: process.env.FIREBASE_DB_URL
             });
 
-            const db = admin.database();
+            const db = getDatabase();
 
             async function run() {
               const now = Date.now();
               const isManual = process.env.EVENT_NAME === "workflow_dispatch";
               const isDailyRun = process.env.EVENT_SCHEDULE === "0 6 * * *";
 
-              // Vorhandene Spiele & Ergebnisse aus Firebase laden
               const [matchesSnap, resultsSnap] = await Promise.all([
                 db.ref("tippspiel/matches").once("value"),
                 db.ref("tippspiel/results").once("value")
@@ -58,8 +58,6 @@ jobs:
                 : Object.values(existingMatchesObj);
               const mergedResults = resultsSnap.val() || {};
 
-              // Prüfen, ob gerade ein Spiel läuft oder noch kein Endergebnis vorliegt
-              // Zeitfenster: Ab Anstoß (-5 Min. Puffer) bis 3,5 Stunden nach Anstoß
               const hasActiveOrPendingMatch = existingMatches.some((m) => {
                 if (!m || !m.id) return false;
                 const kickoff = m.kickoffMs || new Date(m.date).getTime();
@@ -114,7 +112,7 @@ jobs:
 
               await db.ref("tippspiel/matches").set(matchesMap);
               await db.ref("tippspiel/results").set(mergedResults);
-              await db.ref("tippspiel/openligaLastSync").set(admin.database.ServerValue.TIMESTAMP);
+              await db.ref("tippspiel/openligaLastSync").set(ServerValue.TIMESTAMP);
 
               console.log(`Sync OK: ${Object.keys(matchesMap).length} Spiele, ${finishedCount} Ergebnisse.`);
               process.exit(0);
