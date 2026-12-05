@@ -21,7 +21,7 @@ jobs:
       - name: Firebase Admin SDK installieren
         run: npm install firebase-admin
 
-      - name: Dynamischer OpenLigaDB Sync
+      - name: Dynamischer OpenLigaDB Sync (inkl. Live-Stände)
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           FIREBASE_DB_URL: "https://red-monkeys-tippspiel-default-rtdb.europe-west1.firebasedatabase.app"
@@ -58,12 +58,14 @@ jobs:
                 : Object.values(existingMatchesObj);
               const mergedResults = resultsSnap.val() || {};
 
+              // Aktiv, wenn ein Spiel gerade läuft, kurz bevorsteht oder noch kein finales Ergebnis hat
               const hasActiveOrPendingMatch = existingMatches.some((m) => {
                 if (!m || !m.id) return false;
                 const kickoff = m.kickoffMs || new Date(m.date).getTime();
+                const res = mergedResults[m.id];
                 const inMatchWindow = now >= (kickoff - 5 * 60 * 1000) && now <= (kickoff + 210 * 60 * 1000);
-                const overdueWithoutResult = now > kickoff && now <= (kickoff + 48 * 60 * 60 * 1000) && !mergedResults[m.id];
-                return inMatchWindow || overdueWithoutResult;
+                const overdueWithoutFinal = now > kickoff && now <= (kickoff + 48 * 60 * 60 * 1000) && (!res || res.isLive === true);
+                return inMatchWindow || overdueWithoutFinal;
               });
 
               if (!isManual && !isDailyRun && !hasActiveOrPendingMatch && existingMatches.length > 0) {
@@ -82,30 +84,41 @@ jobs:
               }
 
               const matchesMap = {};
+              let liveCount = 0;
               let finishedCount = 0;
 
               for (const m of rawMatches) {
                 const id = "ol_" + m.matchID;
                 const isoDate = m.matchDateTimeUTC || m.matchDateTime;
+                const kickoff = new Date(isoDate).getTime();
 
                 matchesMap[id] = {
                   id,
                   md: m.group?.groupOrderID || 0,
                   date: isoDate,
-                  kickoffMs: new Date(isoDate).getTime(),
+                  kickoffMs: kickoff,
                   home: m.team1?.teamName || "Heim",
                   away: m.team2?.teamName || "Gast"
                 };
 
-                if (m.matchIsFinished && Array.isArray(m.matchResults)) {
-                  const finalRes = m.matchResults.find(r => r.resultTypeID === 2)
+                // Sobald ein Spiel angepfiffen ist, Live-Stand oder Endergebnis übernehmen
+                if (now >= kickoff && Array.isArray(m.matchResults) && m.matchResults.length > 0) {
+                  const latestRes = m.matchResults.find(r => r.resultTypeID === 2)
                     || m.matchResults[m.matchResults.length - 1];
-                  if (finalRes && finalRes.pointsTeam1 !== null && finalRes.pointsTeam2 !== null) {
-                    mergedResults[id] = {
-                      home: Number(finalRes.pointsTeam1),
-                      away: Number(finalRes.pointsTeam2)
-                    };
-                    finishedCount++;
+
+                  if (latestRes && latestRes.pointsTeam1 !== null && latestRes.pointsTeam2 !== null) {
+                    const existing = mergedResults[id];
+                    // Nur schreiben, wenn noch kein finales Ergebnis vorliegt oder es gerade auf final wechselt
+                    if (!existing || existing.isLive === true || m.matchIsFinished) {
+                      const isLive = !m.matchIsFinished;
+                      mergedResults[id] = {
+                        home: Number(latestRes.pointsTeam1),
+                        away: Number(latestRes.pointsTeam2),
+                        isLive
+                      };
+                      if (isLive) liveCount++;
+                      else finishedCount++;
+                    }
                   }
                 }
               }
@@ -114,7 +127,7 @@ jobs:
               await db.ref("tippspiel/results").set(mergedResults);
               await db.ref("tippspiel/openligaLastSync").set(ServerValue.TIMESTAMP);
 
-              console.log(`Sync OK: ${Object.keys(matchesMap).length} Spiele, ${finishedCount} Ergebnisse.`);
+              console.log(`Sync OK: ${Object.keys(matchesMap).length} Spiele, ${liveCount} Live, ${finishedCount} Beendet.`);
               process.exit(0);
             }
 
