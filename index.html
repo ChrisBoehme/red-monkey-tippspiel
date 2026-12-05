@@ -1140,6 +1140,48 @@
       text-align: center;
       min-width: 46px;
     }
+
+    /* Live-Stand Badge & Pille */
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: rgba(228, 0, 43, 0.14);
+      border: 1px solid var(--red);
+      color: var(--red);
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--red);
+      animation: pulseLive 1.4s infinite;
+    }
+
+    @keyframes pulseLive {
+
+      0%,
+      100% {
+        opacity: 1;
+        transform: scale(1);
+      }
+
+      50% {
+        opacity: 0.35;
+        transform: scale(0.8);
+      }
+    }
+
+    .badge.live-pts {
+      border-style: dashed;
+      opacity: 0.9;
+    }
   </style>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -1488,21 +1530,29 @@
           };
         });
 
-        // 2. Beendete Ergebnisse aufbereiten (resultTypeID === 2 = Endergebnis)
+        // 2. Laufende Live-Stände & beendete Ergebnisse aufbereiten
         const mergedResults = { ...officialResults };
         let newResultsCount = 0;
+        const now = Date.now();
 
         rawMatches.forEach((m) => {
-          if (m.matchIsFinished && Array.isArray(m.matchResults)) {
-            const finalRes = m.matchResults.find(r => r.resultTypeID === 2)
+          const id = "ol_" + m.matchID;
+          const kickoff = new Date(m.matchDateTimeUTC || m.matchDateTime).getTime();
+
+          if (now >= kickoff && Array.isArray(m.matchResults) && m.matchResults.length > 0) {
+            const latestRes = m.matchResults.find(r => r.resultTypeID === 2)
               || m.matchResults[m.matchResults.length - 1];
-            if (finalRes && finalRes.pointsTeam1 !== null && finalRes.pointsTeam2 !== null) {
-              const id = "ol_" + m.matchID;
-              mergedResults[id] = {
-                home: Number(finalRes.pointsTeam1),
-                away: Number(finalRes.pointsTeam2)
-              };
-              newResultsCount++;
+
+            if (latestRes && latestRes.pointsTeam1 !== null && latestRes.pointsTeam2 !== null) {
+              const existing = mergedResults[id];
+              if (!existing || existing.isLive === true || m.matchIsFinished) {
+                mergedResults[id] = {
+                  home: Number(latestRes.pointsTeam1),
+                  away: Number(latestRes.pointsTeam2),
+                  isLive: !m.matchIsFinished
+                };
+                newResultsCount++;
+              }
             }
           }
         });
@@ -1740,12 +1790,14 @@
       document.getElementById("headerDisplayName").textContent = currentDisplayName;
 
       // Spielplan ausschließlich aus Firebase DB lesen
-      db.ref("tippspiel/matches").on("value", (snap) => {
-        const val = snap.val();
-        MATCHES = Array.isArray(val) ? val : (val ? Object.values(val) : []);
-        MATCHES.sort((a, b) => a.md - b.md || new Date(a.date) - new Date(b.date));
+      db.ref("tippspiel/results").on("value", (snap) => {
+        officialResults = snap.val() || {};
         renderMatches();
         if (isAdmin) renderAdminMatches();
+        renderLeaderboard();
+        if (document.getElementById("view-monkeytipps")?.style.display === "block") {
+          renderMonkeyTipps();
+        }
       });
 
       // Sondertipp-Sperrstatus überwachen
@@ -1927,18 +1979,11 @@
         const hasTip = tip.home !== "" && tip.away !== "";
         const res = officialResults[m.id];
         const state = getMatchLiveState(m, res, tip);
+        const isFinished = res && res.isLive !== true;
 
         let rivetClass = "rivet-status";
         if ((res || locked) && hasTip && state.pts > 0) rivetClass += " hit";
         else if (hasTip) rivetClass += " set";
-
-        const label = document.createElement("div");
-        label.className = "spieltag-label";
-        label.textContent = `${m.md}. Spieltag`;
-        container.appendChild(label);
-
-        const card = document.createElement("div");
-        card.className = "plaque";
 
         let bodyHtml = "";
         if (res || locked) {
@@ -1961,22 +2006,62 @@
           `;
         }
 
-        card.innerHTML = `
-          <span class="${rivetClass}"></span>
-          <div class="meta">
-            ${state.statusHtml}
+        const cardHtml = `
+          <div class="plaque">
+            <span class="${rivetClass}"></span>
+            <div class="meta">
+              ${state.statusHtml}
+            </div>
+            <div class="teams">
+              <div class="team ${isUnionTeam(m.home) ? 'union' : ''}">${m.home}</div>
+              <div class="vs">vs</div>
+              <div class="team away-align ${isUnionTeam(m.away) ? 'union' : ''}">${m.away}</div>
+            </div>
+            ${bodyHtml}
           </div>
-          <div class="teams">
-            <div class="team ${isUnionTeam(m.home) ? 'union' : ''}">${m.home}</div>
-            <div class="vs">vs</div>
-            <div class="team away-align ${isUnionTeam(m.away) ? 'union' : ''}">${m.away}</div>
-          </div>
-          ${bodyHtml}
         `;
-        container.appendChild(card);
+
+        // Beendete Spiele kompakt in <details> einklappen
+        if (isFinished) {
+          const details = document.createElement("details");
+          details.className = "past-matchday-details";
+          if (manuallyExpandedMatchdays.has(m.id)) {
+            details.open = true;
+          }
+
+          details.addEventListener("toggle", () => {
+            if (details.open) manuallyExpandedMatchdays.add(m.id);
+            else manuallyExpandedMatchdays.delete(m.id);
+          });
+
+          details.innerHTML = `
+            <summary class="past-matchday-summary">
+              <div class="past-summary-left">
+                <span class="past-summary-chevron">▶</span>
+                <span>${m.md}. SpT · ${escapeHtml(m.home)} vs ${escapeHtml(m.away)}</span>
+              </div>
+              <div class="past-summary-right">
+                <span>${res.home}:${res.away}</span>
+                ${state.badgeHtml}
+              </div>
+            </summary>
+            ${cardHtml}
+          `;
+          container.appendChild(details);
+        } else {
+          // Laufende (Live) & kommende Spiele direkt offen anzeigen
+          const label = document.createElement("div");
+          label.className = "spieltag-label";
+          label.textContent = `${m.md}. Spieltag`;
+          container.appendChild(label);
+
+          const wrapper = document.createElement("div");
+          wrapper.innerHTML = cardHtml;
+          container.appendChild(wrapper.firstElementChild);
+        }
       });
     }
-
+    
     // ==================== MONKEY TIPPS (ALLE TIPPS NACH ANPFIFF) ====================
     async function renderMonkeyTipps() {
       const container = document.getElementById("monkeyTippsList");
@@ -2053,7 +2138,7 @@
         container.innerHTML = `<div class="info-note" style="color:var(--red);">Fehler beim Laden: ${escapeHtml(err.message || "Unbekannt")}</div>`;
       }
     }
-    
+
     // ==================== SONDERTIPPS ====================
     async function loadUserSondertipps(uid) {
       const [pSnap, hrSnap, tsSnap] = await Promise.all([
