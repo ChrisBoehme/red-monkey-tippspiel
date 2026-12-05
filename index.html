@@ -1199,6 +1199,7 @@
     <nav class="tabs">
       <button class="tab active" data-view="tipps" onclick="switchView('tipps')">Tipps</button>
       <button class="tab" data-view="tabelle" onclick="switchView('tabelle')">Tabelle</button>
+      <button class="tab" data-view="monkeytipps" onclick="switchView('monkeytipps')">Monkey Tipps</button>
       <button class="tab" data-view="sonder" onclick="switchView('sonder')">Sonder</button>
       <button class="tab" data-view="regeln" onclick="switchView('regeln')">Regeln</button>
       <button class="tab" id="navAdminBtn" data-view="admin" style="display:none;"
@@ -1231,6 +1232,15 @@
           </div>
           <div id="leaderboardBody"></div>
         </div>
+      </section>
+
+      <!-- VIEW: MONKEY TIPPS (Tipps der anderen nach Anpfiff) -->
+      <section id="view-monkeytipps" class="view-section" style="display:none;">
+        <div class="info-note">
+          Übersicht aller abgegebenen Tipps. Partien erscheinen hier erst ab Anpfiff – vorher bleiben die Tipps der
+          anderen geheim.
+        </div>
+        <div id="monkeyTippsList"></div>
       </section>
 
       <!-- VIEW: SONDERTIPPS -->
@@ -1769,6 +1779,7 @@
       if (activeBtn) activeBtn.classList.add("active");
 
       if (viewName === "tabelle") renderLeaderboard();
+      if (viewName === "monkeytipps") renderMonkeyTipps();
       if (viewName === "admin" && isAdmin) {
         renderAdminMatches();
         applySonderLockUI();
@@ -1783,7 +1794,7 @@
     function isUnionTeam(name) {
       return (name || "").toLowerCase().includes("union");
     }
-    
+
     // Tracks old matchdays the user manually clicked open so Firebase updates don't re-collapse them
     const manuallyExpandedMatchdays = new Set();
 
@@ -1931,6 +1942,99 @@
         btn.className = "tip-save-btn error";
         btn.textContent = "Gesperrt / Fehler!";
         console.error(err);
+      }
+    }
+
+    // ==================== MONKEY TIPPS (ALLE TIPPS NACH ANPFIFF) ====================
+    async function renderMonkeyTipps() {
+      const container = document.getElementById("monkeyTippsList");
+      if (!container) return;
+
+      // Nur bereits angepfiffene / beendete Spiele anzeigen (neueste zuerst)
+      const lockedMatches = MATCHES
+        .filter((m) => isMatchLocked(m.date))
+        .sort((a, b) => b.md - a.md || new Date(b.date) - new Date(a.date));
+
+      if (lockedMatches.length === 0) {
+        container.innerHTML = `<div class="info-note">Noch keine Partien angepfiffen. Sobald ein Spiel läuft oder beendet ist, siehst du hier die Tipps aller Red Monkeys.</div>`;
+        return;
+      }
+
+      container.innerHTML = `<div class="info-note">Lade Tipps der Mitspieler…</div>`;
+
+      try {
+        const profilesSnap = await db.ref("tippspiel/profiles").once("value");
+        const profiles = profilesSnap.val() || allProfiles || {};
+        const uids = Object.keys(profiles);
+
+        // Alle Tipps aller registrierten Spieler parallel laden
+        const tipsByUid = {};
+        await Promise.all(uids.map(async (uid) => {
+          const snap = await db.ref("tippspiel/tips:" + uid).once("value");
+          tipsByUid[uid] = snap.val() || {};
+        }));
+
+        container.innerHTML = "";
+
+        lockedMatches.forEach((m) => {
+          const res = officialResults[m.id];
+          const dateStr = new Date(m.date).toLocaleString("de-DE", {
+            weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"
+          });
+
+          const label = document.createElement("div");
+          label.className = "spieltag-label";
+          label.textContent = `${m.md}. Spieltag`;
+          container.appendChild(label);
+
+          // Spielerzeilen für dieses Spiel aufbereiten
+          const playerRows = uids.map((uid) => {
+            const name = profiles[uid]?.displayName || "Unbekannt";
+            const tip = tipsByUid[uid]?.[m.id];
+            const hasTip = tip && tip.home !== "" && tip.away !== "";
+            const pts = (res && hasTip) ? calculatePoints(tip, res) : null;
+            return { uid, name, tip, hasTip, pts };
+          }).sort((a, b) => (b.pts ?? -1) - (a.pts ?? -1) || a.name.localeCompare(b.name));
+
+          const rowsHtml = playerRows.map((p) => {
+            let badgeHtml = "";
+            if (res) {
+              let badgeClass = "badge p0";
+              if (p.pts === 4) badgeClass = "badge p4";
+              else if (p.pts === 3) badgeClass = "badge p3";
+              else if (p.pts === 2) badgeClass = "badge p2";
+              badgeHtml = `<span class="${badgeClass}">${p.pts !== null ? `+${p.pts}` : "0"}</span>`;
+            }
+
+            return `
+           <div class="tipps-row ${p.uid === currentUser?.uid ? 'me' : ''}">
+             <div class="tipps-name">${escapeHtml(p.name)}</div>
+             <div class="tipps-val">${p.hasTip ? `${p.tip.home}:${p.tip.away}` : "–"}</div>
+             ${badgeHtml}
+           </div>
+         `;
+          }).join("");
+
+          const card = document.createElement("div");
+          card.className = "plaque";
+          card.innerHTML = `
+         <div class="meta">
+           <span>${res ? `Endstand: ${res.home} : ${res.away}` : `Läuft / Anstoß ${dateStr} Uhr`}</span>
+         </div>
+         <div class="teams">
+           <div class="team ${isUnionTeam(m.home) ? 'union' : ''}">${m.home}</div>
+           <div class="vs">vs</div>
+           <div class="team away-align ${isUnionTeam(m.away) ? 'union' : ''}">${m.away}</div>
+         </div>
+         <div class="tipps-list">
+           ${rowsHtml}
+         </div>
+       `;
+          container.appendChild(card);
+        });
+      } catch (err) {
+        console.error("Fehler bei Monkey Tipps:", err);
+        container.innerHTML = `<div class="info-note" style="color:var(--red);">Fehler beim Laden: ${escapeHtml(err.message || "Unbekannt")}</div>`;
       }
     }
 
