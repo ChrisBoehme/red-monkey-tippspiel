@@ -1790,13 +1790,20 @@
       document.getElementById("headerDisplayName").textContent = currentDisplayName;
 
       // Spielplan ausschließlich aus Firebase DB lesen
-      db.ref("tippspiel/results").on("value", (snap) => {
-        officialResults = snap.val() || {};
+      db.ref("tippspiel/matches").on("value", (snap) => {
+        const val = snap.val();
+        MATCHES = Array.isArray(val) ? val : (val ? Object.values(val) : []);
+        MATCHES.sort((a, b) => a.md - b.md || new Date(a.date) - new Date(b.date));
         renderMatches();
         if (isAdmin) renderAdminMatches();
-        renderLeaderboard();
         if (document.getElementById("view-monkeytipps")?.style.display === "block") {
           renderMonkeyTipps();
+        }
+      }, (err) => {
+        console.error("Fehler beim Laden von tippspiel/matches:", err);
+        const container = document.getElementById("matchesList");
+        if (container) {
+          container.innerHTML = `<div class="info-note" style="color:var(--red);">Datenbank-Lesefehler (matches): ${escapeHtml(err.message || err.code)}</div>`;
         }
       });
 
@@ -1820,6 +1827,9 @@
         renderMatches();
         if (isAdmin) renderAdminMatches();
         renderLeaderboard();
+        if (document.getElementById("view-monkeytipps")?.style.display === "block") {
+          renderMonkeyTipps();
+        }
       });
 
       db.ref("tippspiel/tips:" + user.uid).on("value", (snap) => {
@@ -2061,7 +2071,7 @@
         }
       });
     }
-    
+
     // ==================== MONKEY TIPPS (ALLE TIPPS NACH ANPFIFF) ====================
     async function renderMonkeyTipps() {
       const container = document.getElementById("monkeyTippsList");
