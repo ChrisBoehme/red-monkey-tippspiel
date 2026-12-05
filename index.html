@@ -1277,7 +1277,7 @@
       <div class="hero-text">
         <div class="eyebrow"><span class="dot"></span>Red Monkeys · Saison 2026/27</div>
         <h1>Eisern <span>getippt</span></h1>
-        <p>Alle Bundesligaspiele des 1. FC Union Berlin tippen &amp; vergleichen.</p>
+        <p>Alle Bundesligaspiele des 1. FC Union Berlin.</br> Tippen. Vergleichen. Eisern bleiben.</p>
       </div>
     </header>
 
@@ -1290,13 +1290,13 @@
     </div>
 
     <nav class="tabs">
-      <button class="tab active" data-view="tipps" onclick="switchView('tipps')">Tipps</button>
-      <button class="tab" data-view="tabelle" onclick="switchView('tabelle')">Tabelle</button>
+      <button class="tab active" data-view="tipps" onclick="switchView('tipps')">Meine Tipps</button>
+      <button class="tab" data-view="tabelle" onclick="switchView('tabelle')">Monkey Tabelle</button>
       <button class="tab" data-view="monkeytipps" onclick="switchView('monkeytipps')">Monkey Tipps</button>
-      <button class="tab" data-view="sonder" onclick="switchView('sonder')">Sonder</button>
-      <button class="tab" data-view="regeln" onclick="switchView('regeln')">Regeln</button>
-      <button class="tab" id="navAdminBtn" data-view="admin" style="display:none;"
-        onclick="switchView('admin')">Admin</button>
+      <button class="tab" data-view="sonder" onclick="switchView('sonder')">Sonder Tipps</button>
+      <button class="tab" data-view="regeln" onclick="switchView('regeln')">Mokey Regeln</button>
+      <button class="tab" id="navAdminBtn" data-view="admin" style="display:none;" onclick="switchView('admin')">Monkey
+        Admin</button>
     </nav>
 
     <main class="content">
@@ -1581,6 +1581,27 @@
       if (!statusEl) return;
       statusEl.style.color = lastSyncIsError ? "var(--red)" : "var(--ok-green)";
       statusEl.textContent = lastSyncMessage;
+    }
+
+    function loadLastSyncTimestamp() {
+      db.ref("tippspiel/openligaLastSync").on("value", (snap) => {
+        const el = document.getElementById("adminLastSyncTime");
+        if (!el) return;
+        const ts = snap.val();
+        if (!ts) {
+          el.textContent = "Letzter Sync: noch nie";
+          return;
+        }
+        const formatted = new Date(ts).toLocaleString("de-DE", {
+          weekday: "short",
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit"
+        });
+        el.textContent = `Letzter Sync: ${formatted} Uhr`;
+      });
     }
 
     // ==================== SONDERTIPPS SPERRE (ADMIN) ====================
@@ -2280,6 +2301,7 @@
             <div>
               <strong>OpenLigaDB Sync</strong>
               <div style="font-size:12px; color:var(--steel);">Aktualisiert Spielplan, Anstoßzeiten &amp; fertige Ergebnisse in Firebase.</div>
+              <div id="adminLastSyncTime" style="font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--iron-soft); margin-top:4px;">Letzter Sync: wird geladen…</div>
             </div>
             <button type="button" class="tip-save-btn" onclick="syncOpenLigaToFirebase(this)">
               ↻ Sync starten
@@ -2289,6 +2311,7 @@
         </div>
       `;
       updateSyncStatusUI();
+      loadLastSyncTimestamp();
 
       MATCHES.forEach((m) => {
         const res = officialResults[m.id] || { home: "", away: "" };
