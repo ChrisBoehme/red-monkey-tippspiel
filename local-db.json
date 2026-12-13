@@ -1,0 +1,201 @@
+{
+  "matches": {
+    "ol_2001": {
+      "id": "ol_2001",
+      "md": 1,
+      "date": "2026-08-22T13:30:00.000Z",
+      "kickoffMs": 1787424600000,
+      "home": "1. FC Union Berlin",
+      "away": "VfB Stuttgart"
+    },
+    "ol_2002": {
+      "id": "ol_2002",
+      "md": 2,
+      "date": "2026-08-29T13:30:00.000Z",
+      "kickoffMs": 1788029400000,
+      "home": "SC Freiburg",
+      "away": "1. FC Union Berlin"
+    },
+    "ol_2003": {
+      "id": "ol_2003",
+      "md": 3,
+      "date": "2026-09-12T13:30:00.000Z",
+      "kickoffMs": 1789239000000,
+      "home": "1. FC Union Berlin",
+      "away": "Borussia Dortmund"
+    },
+    "ol_2004": {
+      "id": "ol_2004",
+      "md": 4,
+      "date": "2026-09-19T16:30:00.000Z",
+      "kickoffMs": 1789854600000,
+      "home": "RB Leipzig",
+      "away": "1. FC Union Berlin"
+    },
+    "ol_2005": {
+      "id": "ol_2005",
+      "md": 5,
+      "date": "2026-09-26T13:30:00.000Z",
+      "kickoffMs": 1790448600000,
+      "home": "1. FC Union Berlin",
+      "away": "TSG Hoffenheim"
+    },
+    "ol_2006": {
+      "id": "ol_2006",
+      "md": 6,
+      "date": "2026-10-03T13:30:00.000Z",
+      "kickoffMs": 1791053400000,
+      "home": "Bayer 04 Leverkusen",
+      "away": "1. FC Union Berlin"
+    },
+    "ol_2007": {
+      "id": "ol_2007",
+      "md": 7,
+      "date": "2026-10-17T13:30:00.000Z",
+      "kickoffMs": 1792263000000,
+      "home": "1. FC Union Berlin",
+      "away": "SV Werder Bremen"
+    },
+    "ol_2008": {
+      "id": "ol_2008",
+      "md": 8,
+      "date": "2026-12-13T14:30:00.000Z",
+      "kickoffMs": 1797191400000,
+      "home": "FC Augsburg",
+      "away": "1. FC Union Berlin"
+    },
+    "ol_2009": {
+      "id": "ol_2009",
+      "md": 9,
+      "date": "2099-01-17T14:30:00.000Z",
+      "kickoffMs": 4134839400000,
+      "home": "1. FC Union Berlin",
+      "away": "1. FSV Mainz 05"
+    },
+    "ol_2010": {
+      "id": "ol_2010",
+      "md": 10,
+      "date": "2099-01-24T17:30:00.000Z",
+      "kickoffMs": 4135455000000,
+      "home": "Eintracht Frankfurt",
+      "away": "1. FC Union Berlin"
+    }
+  },
+  "results": {
+    "ol_2001": { "home": 2, "away": 1, "isLive": false },
+    "ol_2002": { "home": 1, "away": 1, "isLive": false },
+    "ol_2003": { "home": 0, "away": 2, "isLive": false },
+    "ol_2004": { "home": 3, "away": 1, "isLive": false },
+    "ol_2005": { "home": 1, "away": 0, "isLive": false },
+    "ol_2006": { "home": 2, "away": 2, "isLive": false },
+    "ol_2007": { "home": 3, "away": 0, "isLive": false },
+    "ol_2008": { "home": 1, "away": 2, "isLive": true }
+  },
+  "profiles": {
+    "local-admin": {
+      "displayName": "Eiserner Ulf (Lokal)"
+    },
+    "user-kalle": {
+      "displayName": "Kalle"
+    },
+    "user-jule": {
+      "displayName": "KöpenickJule"
+    },
+    "user-basti": {
+      "displayName": "Basti_WF"
+    },
+    "user-mona": {
+      "displayName": "MonaLisa"
+    },
+    "user-schulle": {
+      "displayName": "Schulle"
+    }
+  },
+  "tips:local-admin": {
+    "ol_2001": { "home": 2, "away": 1 },
+    "ol_2002": { "home": 1, "away": 1 },
+    "ol_2003": { "home": 1, "away": 2 },
+    "ol_2004": { "home": 2, "away": 0 },
+    "ol_2005": { "home": 1, "away": 0 },
+    "ol_2006": { "home": 1, "away": 2 },
+    "ol_2007": { "home": 2, "away": 0 },
+    "ol_2008": { "home": 0, "away": 1 },
+    "ol_2009": { "home": 2, "away": 1 }
+  },
+  "tips:user-kalle": {
+    "ol_2001": { "home": 1, "away": 1 },
+    "ol_2002": { "home": 0, "away": 1 },
+    "ol_2003": { "home": 0, "away": 2 },
+    "ol_2004": { "home": 2, "away": 1 },
+    "ol_2005": { "home": 2, "away": 0 },
+    "ol_2006": { "home": 2, "away": 2 },
+    "ol_2007": { "home": 3, "away": 1 },
+    "ol_2008": { "home": 1, "away": 2 },
+    "ol_2009": { "home": 1, "away": 0 }
+  },
+  "tips:user-jule": {
+    "ol_2001": { "home": 2, "away": 1 },
+    "ol_2002": { "home": 2, "away": 2 },
+    "ol_2003": { "home": 1, "away": 1 },
+    "ol_2004": { "home": 3, "away": 1 },
+    "ol_2005": { "home": 1, "away": 0 },
+    "ol_2006": { "home": 3, "away": 1 },
+    "ol_2007": { "home": 3, "away": 0 },
+    "ol_2008": { "home": 1, "away": 1 },
+    "ol_2009": { "home": 3, "away": 1 },
+    "ol_2010": { "home": 1, "away": 2 }
+  },
+  "tips:user-basti": {
+    "ol_2001": { "home": 0, "away": 2 },
+    "ol_2002": { "home": 1, "away": 1 },
+    "ol_2003": { "home": 0, "away": 1 },
+    "ol_2004": { "home": 4, "away": 1 },
+    "ol_2005": { "home": 1, "away": 1 },
+    "ol_2006": { "home": 0, "away": 0 },
+    "ol_2007": { "home": 2, "away": 1 },
+    "ol_2008": { "home": 2, "away": 1 }
+  },
+  "tips:user-mona": {
+    "ol_2001": { "home": 1, "away": 0 },
+    "ol_2002": { "home": 2, "away": 1 },
+    "ol_2003": { "home": 1, "away": 2 },
+    "ol_2004": { "home": 3, "away": 1 },
+    "ol_2005": { "home": 2, "away": 1 },
+    "ol_2006": { "home": 2, "away": 2 },
+    "ol_2007": { "home": 1, "away": 0 },
+    "ol_2008": { "home": 0, "away": 2 },
+    "ol_2009": { "home": 1, "away": 1 }
+  },
+  "tips:user-schulle": {
+    "ol_2001": { "home": 3, "away": 2 },
+    "ol_2002": { "home": 1, "away": 1 },
+    "ol_2003": { "home": 2, "away": 0 },
+    "ol_2004": { "home": 2, "away": 2 },
+    "ol_2005": { "home": 1, "away": 0 },
+    "ol_2006": { "home": 1, "away": 1 },
+    "ol_2007": { "home": 4, "away": 0 },
+    "ol_2008": { "home": 1, "away": 3 }
+  },
+  "sonderLocked": false,
+  "sonderergebnis": 8,
+  "sonderergebnis_hr": 26,
+  "sonderergebnis_ts": "Ilic",
+  "sondertipp:local-admin": "8",
+  "sondertipp_hr:local-admin": "26",
+  "sondertipp_ts:local-admin": "Ilic",
+  "sondertipp:user-kalle": "9",
+  "sondertipp_hr:user-kalle": "24",
+  "sondertipp_ts:user-kalle": "Skarke",
+  "sondertipp:user-jule": "8",
+  "sondertipp_hr:user-jule": "26",
+  "sondertipp_ts:user-jule": "Ilic",
+  "sondertipp:user-basti": "11",
+  "sondertipp_hr:user-basti": "21",
+  "sondertipp_ts:user-basti": "Vertessen",
+  "sondertipp:user-mona": "7",
+  "sondertipp_hr:user-mona": "26",
+  "sondertipp_ts:user-mona": "Ilic",
+  "sondertipp:user-schulle": "10",
+  "sondertipp_hr:user-schulle": "22",
+  "sondertipp_ts:user-schulle": "Hollerbach"
+}
