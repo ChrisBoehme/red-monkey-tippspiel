@@ -1,0 +1,23 @@
+{
+  "name": "Eisern Tippspiel – Red Monkeys",
+  "short_name": "Eisern Tippspiel",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#16231A",
+  "theme_color": "#16231A",
+  "icons": [
+    {
+      "src": "./red-monkey-logo-red-yellow.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./red-monkey-logo-red-yellow.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
