@@ -1048,6 +1048,151 @@ function renderPointsHistoryChart(playerSeries, sortedMatches) {
   updateChartInspector(matchdays.length - 1);
 }
 
+function renderSpecialCategories(rows) {
+  const wrapper = document.getElementById("specialCategoriesCard");
+  const grid = document.getElementById("specialCategoriesGrid");
+  if (!wrapper || !grid) return;
+
+  if (!rows || rows.length === 0) {
+    wrapper.style.display = "none";
+    return;
+  }
+
+  wrapper.style.display = "block";
+
+  const categories = [
+    {
+      title: "Bester Home Tipper",
+      unit: "Pkt",
+      getValue: (r) => r.homePts,
+      sortFn: (a, b) => b.homePts - a.homePts || b.homeExact - a.homeExact || b.total - a.total || a.name.localeCompare(b.name)
+    },
+    {
+      title: "Bester Away Tipper",
+      unit: "Pkt",
+      getValue: (r) => r.awayPts,
+      sortFn: (a, b) => b.awayPts - a.awayPts || b.awayExact - a.awayExact || b.total - a.total || a.name.localeCompare(b.name)
+    },
+    {
+      title: "Bester Sonder Tipper",
+      unit: "Pkt",
+      getValue: (r) => r.sonderPts,
+      sortFn: (a, b) => b.sonderPts - a.sonderPts || b.total - a.total || a.name.localeCompare(b.name)
+    },
+    {
+      title: "Meisten Exakte Tipps",
+      unit: "Exakt",
+      getValue: (r) => r.exact,
+      sortFn: (a, b) => b.exact - a.exact || b.total - a.total || a.name.localeCompare(b.name)
+    }
+  ];
+
+  grid.innerHTML = categories.map((cat) => {
+    const sorted = [...rows].sort(cat.sortFn);
+    const leader = sorted[0];
+    const leaderVal = cat.getValue(leader);
+    const hunters = sorted.slice(1, 3);
+    const isLeaderMe = leader.uid === currentUser?.uid;
+
+    const huntersHtml = hunters.length > 0
+      ? `
+        <div class="cat-hunters-label">Jäger</div>
+        ${hunters.map((h, i) => {
+        const val = cat.getValue(h);
+        const diff = val - leaderVal;
+        const diffLabel = diff === 0 ? "±0" : `${diff}`;
+        const isMe = h.uid === currentUser?.uid;
+        return `
+            <div class="cat-hunter-row ${isMe ? 'me' : ''}">
+              <span class="cat-hunter-left">
+                <span class="cat-hunter-rank">${i + 2}.</span>
+                <span class="cat-hunter-name">${escapeHtml(h.name)}${isMe ? " (du)" : ""}</span>
+              </span>
+              <span class="cat-hunter-val">${val} (${diffLabel})</span>
+            </div>
+          `;
+      }).join("")}
+      `
+      : "";
+
+    return `
+      <div class="cat-card">
+        <div class="cat-title">${escapeHtml(cat.title)}</div>
+        <div class="cat-leader">
+          <div class="cat-leader-name ${isLeaderMe ? 'me' : ''}">${escapeHtml(leader.name)}${isLeaderMe ? " (du)" : ""}</div>
+          <div class="cat-leader-val">${leaderVal} ${cat.unit}</div>
+        </div>
+        ${huntersHtml}
+      </div>
+    `;
+  }).join("");
+}
+
+function renderOverallPodium(rows) {
+  const container = document.getElementById("leaderboardBody");
+  if (!container) return;
+
+  if (!rows || rows.length === 0) {
+    container.innerHTML = `<div class="board-empty">Noch keine Tipper registriert.</div>`;
+    return;
+  }
+
+  const top3 = rows.slice(0, 3);
+  const rest = rows.slice(3);
+  const leaderTotal = rows[0].total;
+
+  // Klassische Podium-Anordnung: Platz 2 links, Platz 1 erhöht in der Mitte, Platz 3 rechts
+  const podiumOrder = [
+    { entry: top3[1], rank: 2 },
+    { entry: top3[0], rank: 1 },
+    { entry: top3[2], rank: 3 }
+  ];
+
+  const podiumHtml = `
+    <div class="podium-stage">
+      ${podiumOrder.map(({ entry, rank }) => {
+    if (!entry) return `<div></div>`;
+    const isMe = entry.uid === currentUser?.uid;
+    return `
+          <div class="podium-slot">
+            <div class="podium-player">
+              <div class="podium-name ${isMe ? 'me' : ''}">${escapeHtml(entry.name)}${isMe ? " (du)" : ""}</div>
+              <div class="podium-meta">${entry.exact} Exakt</div>
+            </div>
+            <div class="podium-step rank-${rank}">
+              <div class="podium-rank">${rank}</div>
+              <div class="podium-pts">${entry.total} Pkt</div>
+            </div>
+          </div>
+        `;
+  }).join("")}
+    </div>
+  `;
+
+  const restHtml = rest.length > 0
+    ? `
+      <div class="rest-board">
+        ${rest.map((r, i) => {
+      const rank = i + 4;
+      const isMe = r.uid === currentUser?.uid;
+      const gap = r.total - leaderTotal;
+      return `
+            <div class="rest-row ${isMe ? 'me' : ''}">
+              <div class="rest-rank">${rank}.</div>
+              <div class="rest-name">${escapeHtml(r.name)}${isMe ? " (du)" : ""}</div>
+              <div class="rest-exact">${r.exact} Ex.</div>
+              <div class="rest-gap">${gap} Pkt</div>
+              <div class="rest-pts">${r.total} Pkt</div>
+            </div>
+          `;
+    }).join("")}
+      </div>
+    `
+    : "";
+
+  container.innerHTML = podiumHtml + restHtml;
+}
+
 async function renderLeaderboard() {
   const tbody = document.getElementById("leaderboardBody");
   if (!tbody) return;
@@ -1091,6 +1236,9 @@ async function renderLeaderboard() {
 
       const tips = tipsSnap.val() || {};
       let exact = 0, total = 0;
+      let homePts = 0, homeExact = 0;
+      let awayPts = 0, awayExact = 0;
+      let sonderPts = 0;
       const pointsByMd = {};
 
       Object.keys(results).forEach((mId) => {
@@ -1100,17 +1248,28 @@ async function renderLeaderboard() {
         const pts = calculatePoints(tip, res);
         total += pts;
         if (pts === 4) exact++;
-        const md = matchById[mId]?.md;
-        if (md) {
-          pointsByMd[md] = (pointsByMd[md] || 0) + pts;
+
+        const match = matchById[mId];
+        if (match) {
+          if (match.md) {
+            pointsByMd[match.md] = (pointsByMd[match.md] || 0) + pts;
+          }
+          if (isUnionTeam(match.home)) {
+            homePts += pts;
+            if (pts === 4) homeExact++;
+          } else if (isUnionTeam(match.away)) {
+            awayPts += pts;
+            if (pts === 4) awayExact++;
+          }
         }
       });
 
-      if (sPlatz && Number(pSnap.val()) === Number(sPlatz)) total += 10;
-      if (sHr && Number(hrSnap.val()) === Number(sHr)) total += 8;
-      if (sTs && (tsSnap.val() || "").toString().trim().toLowerCase() === sTs) total += 8;
+      if (sPlatz && Number(pSnap.val()) === Number(sPlatz)) sonderPts += 10;
+      if (sHr && Number(hrSnap.val()) === Number(sHr)) sonderPts += 8;
+      if (sTs && (tsSnap.val() || "").toString().trim().toLowerCase() === sTs) sonderPts += 8;
+      total += sonderPts;
 
-      return { uid, name, exact, total, pointsByMd };
+      return { uid, name, exact, total, homePts, homeExact, awayPts, awayExact, sonderPts, pointsByMd };
     }));
 
     rows.sort((a, b) => b.total - a.total || b.exact - a.exact || a.name.localeCompare(b.name));
@@ -1124,7 +1283,14 @@ async function renderLeaderboard() {
       </div>
     `).join("");
 
+    // 1. Oben: Dynamischer Spieltags-Verlauf + relative Spieltagstabelle
     renderPointsHistoryChart(rows, sortedMatches);
+
+    // 2. Mitte: Spezialwertungen & Jäger
+    renderSpecialCategories(rows);
+
+    // 3. Unten: Siegertreppchen (Top 3) + kompakte restliche Plätze ab Rang 4
+    renderOverallPodium(rows);
   } catch (err) {
     console.error("Fehler beim Laden der Tabelle:", err);
     tbody.innerHTML = `<div class="board-empty" style="color:var(--red);">Fehler beim Laden der Tabelle: ${escapeHtml(err.message || err.code || "Unbekannt")}</div>`;

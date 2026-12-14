@@ -1354,3 +1354,296 @@ body {
   border-style: dashed;
   opacity: 0.9;
 }
+
+/* ---------- Spezialwertungen & Jäger ---------- */
+.categories-block {
+  margin-top: 18px;
+}
+
+.cat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+@media (max-width: 440px) {
+  .cat-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cat-card {
+  background: #FBF9F3;
+  border: 1px solid var(--steel-line);
+  border-top: 3px solid var(--iron);
+  border-radius: 6px;
+  padding: 11px 12px;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.03);
+}
+
+.cat-title {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--steel);
+  margin-bottom: 6px;
+}
+
+.cat-leader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  margin-bottom: 7px;
+  border-bottom: 1px dashed var(--steel-line);
+}
+
+.cat-leader-name {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--iron);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cat-leader-name.me {
+  color: var(--red);
+}
+
+.cat-leader-val {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--red);
+  color: #fff;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cat-hunters-label {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--steel);
+  margin-bottom: 4px;
+}
+
+.cat-hunter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  padding: 2px 0;
+  color: var(--iron-soft);
+}
+
+.cat-hunter-row.me {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.cat-hunter-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.cat-hunter-rank {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px;
+  color: var(--steel);
+  flex-shrink: 0;
+}
+
+.cat-hunter-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cat-hunter-val {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  color: var(--steel);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ---------- Siegertreppchen & Restliche Plätze ---------- */
+.podium-block {
+  margin-top: 20px;
+}
+
+.podium-stage {
+  display: grid;
+  grid-template-columns: 1fr 1.12fr 1fr;
+  align-items: end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.podium-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  min-width: 0;
+}
+
+.podium-player {
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 0 2px;
+}
+
+.podium-name {
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--iron);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.podium-name.me {
+  color: var(--red);
+}
+
+.podium-meta {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  color: var(--steel);
+  margin-top: 2px;
+}
+
+.podium-step {
+  width: 100%;
+  background: var(--iron);
+  color: var(--paper);
+  border: 1px solid var(--iron-soft);
+  border-radius: 6px 6px 4px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 6px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.14);
+}
+
+.podium-step.rank-1 {
+  min-height: 92px;
+  background: var(--forest);
+  border-top: 4px solid var(--red);
+}
+
+.podium-step.rank-2 {
+  min-height: 70px;
+  border-top: 3px solid var(--steel-line);
+}
+
+.podium-step.rank-3 {
+  min-height: 56px;
+  border-top: 3px solid var(--rust);
+}
+
+.podium-rank {
+  font-family: 'Anton', sans-serif;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--paper);
+}
+
+.podium-step.rank-1 .podium-rank {
+  font-size: 26px;
+  color: var(--red);
+}
+
+.podium-pts {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--steel-line);
+  margin-top: 4px;
+}
+
+.podium-step.rank-1 .podium-pts {
+  color: #fff;
+}
+
+/* Kompakte Liste für Plätze ab Rang 4 */
+.rest-board {
+  margin-top: 10px;
+  border: 1px solid var(--steel-line);
+  border-radius: 6px;
+  overflow: hidden;
+  background: #FBF9F3;
+}
+
+.rest-row {
+  display: grid;
+  grid-template-columns: 30px 1fr auto auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-top: 1px solid var(--steel-line);
+  font-size: 13px;
+}
+
+.rest-row:first-child {
+  border-top: none;
+}
+
+.rest-row:nth-child(even) {
+  background: #F5F1E6;
+}
+
+.rest-row.me {
+  background: rgba(228, 0, 43, 0.08);
+}
+
+.rest-rank {
+  font-family: 'Anton', sans-serif;
+  font-size: 15px;
+  color: var(--steel);
+}
+
+.rest-name {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rest-row.me .rest-name {
+  color: var(--red);
+}
+
+.rest-exact {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  color: var(--steel);
+  white-space: nowrap;
+}
+
+.rest-gap {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  color: var(--steel);
+  white-space: nowrap;
+}
+
+.rest-pts {
+  font-family: 'IBM Plex Mono', monospace;
+  font-weight: 700;
+  font-size: 12.5px;
+  color: var(--iron);
+  white-space: nowrap;
+}

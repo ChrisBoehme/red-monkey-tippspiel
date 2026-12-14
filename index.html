@@ -148,21 +148,12 @@
       <!-- VIEW: TABELLE -->
       <section id="view-tabelle" class="view-section" style="display:none;">
         <div class="tabelle-refresh">
-          <span class="spieltag-label" style="margin:0;">Gesamtwertung</span>
+          <span class="spieltag-label" style="margin:0;">Verlauf &amp; Wertung</span>
           <button type="button" onclick="renderLeaderboard()">↻ Aktualisieren</button>
         </div>
-        <div class="board">
-          <div class="board-head">
-            <div>#</div>
-            <div>Tipper</div>
-            <div style="text-align:center;">Exakt</div>
-            <div style="text-align:center;">Pkt</div>
-          </div>
-          <div id="leaderboardBody"></div>
-        </div>
 
-        <!-- AUFGEWERTETES PUNKTEVERLAUF-CHART -->
-        <div class="chart-card" id="pointsHistoryCard" style="display:none;">
+        <!-- 1. OBEN: DYNAMISCHE TABELLE & VERLAUF -->
+        <div class="chart-card" id="pointsHistoryCard" style="display:none; margin-top:0;">
           <div class="chart-header">
             <span class="spieltag-label" style="margin:0;">Spieltags-Verlauf</span>
             <span class="chart-sub" id="pointsHistorySub">Spieltage</span>
@@ -171,6 +162,18 @@
           <div id="pointsHistoryChart"></div>
           <div id="pointsHistoryMdChips" class="chart-md-chips"></div>
           <div id="pointsHistoryRelativeTable" class="relative-board"></div>
+        </div>
+
+        <!-- 2. MITTE: SPEZIALWERTUNGEN & JÄGER -->
+        <div class="categories-block" id="specialCategoriesCard" style="display:none;">
+          <div class="spieltag-label">Spezialwertungen &amp; Jäger</div>
+          <div id="specialCategoriesGrid" class="cat-grid"></div>
+        </div>
+
+        <!-- 3. UNTEN: SIEGERTREPPCHEN & RESTLICHE PLÄTZE (GESAMTWERTUNG) -->
+        <div class="podium-block" id="overallPodiumBlock">
+          <div class="spieltag-label">Gesamtwertung</div>
+          <div id="leaderboardBody"></div>
         </div>
       </section>
 
