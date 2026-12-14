@@ -13,6 +13,24 @@ let officialResults = {};
 let lastSyncMessage = "";
 let lastSyncIsError = false;
 
+// Chart-State für Führungswechsel, Meilensteine & interaktiven Spieltag-Inspektor
+let lastChartState = {
+  matchdays: [],
+  series: [],
+  selectedIndex: null
+};
+
+const CHART_COLORS = [
+  "#E4002B", // Union-Rot
+  "#F59E0B", // Gold / Gelb
+  "#34D399", // Grün
+  "#60A5FA", // Blau
+  "#C084FC", // Violett
+  "#FB923C", // Rost / Orange
+  "#2DD4BF", // Petrol
+  "#F472B6"  // Pink
+];
+
 // ==================== ADMIN SYNC MIT OPENLIGADB ====================
 async function syncOpenLigaToFirebase(btn) {
   if (!isAdmin) return;
@@ -29,7 +47,6 @@ async function syncOpenLigaToFirebase(btn) {
       throw new Error("OpenLigaDB hat 0 Spiele für bl1/2026/Union zurückgegeben.");
     }
 
-    // 1. Spielplan als Objekt (Key = Match-ID) + kickoffMs für Server-Side Lock aufbereiten
     const matchesMap = {};
     rawMatches.forEach((m) => {
       const id = "ol_" + m.matchID;
@@ -44,7 +61,6 @@ async function syncOpenLigaToFirebase(btn) {
       };
     });
 
-    // 2. Laufende Live-Stände & beendete Ergebnisse aufbereiten
     const mergedResults = { ...officialResults };
     let newResultsCount = 0;
     const now = Date.now();
@@ -71,10 +87,9 @@ async function syncOpenLigaToFirebase(btn) {
       }
     });
 
-    // 3. In Firebase speichern
     await db.ref("tippspiel/matches").set(matchesMap);
     await db.ref("tippspiel/results").set(mergedResults);
-    await db.ref("tippspiel/openligaLastSync").set(nowStamp);
+    await db.ref("tippspiel/openligaLastSync").set(firebase.database.ServerValue.TIMESTAMP);
 
     const matchCount = Object.keys(matchesMap).length;
     lastSyncIsError = false;
@@ -133,7 +148,6 @@ async function toggleSonderLock() {
 }
 
 function applySonderLockUI() {
-  // Admin-Steuerung aktualisieren
   const statusEl = document.getElementById("adminSonderLockStatus");
   const toggleBtn = document.getElementById("btnToggleSonderLock");
   if (statusEl && toggleBtn) {
@@ -148,7 +162,6 @@ function applySonderLockUI() {
     }
   }
 
-  // Spieler-Inputs im Tab "Sonder" sperren oder freigeben
   const fieldPairs = [
     { input: "sonderPlatz", btn: "btnSonderPlatz" },
     { input: "sonderHinrunde", btn: "btnSonderHr" },
@@ -255,7 +268,7 @@ async function handleRegister(e) {
     await cred.user.updateProfile({ displayName });
     await db.ref("tippspiel/profiles/" + cred.user.uid).set({
       displayName: displayName,
-      updatedAt: nowStamp
+      updatedAt: firebase.database.ServerValue.TIMESTAMP
     });
   } catch (err) {
     showAuthError(err.code ? mapAuthError(err.code) : err.message);
@@ -303,7 +316,7 @@ auth.onAuthStateChanged(async (user) => {
 });
 
 async function initUserSession(user) {
-  if (USE_LOCAL_JSON) {
+  if (typeof USE_LOCAL_JSON !== "undefined" && USE_LOCAL_JSON) {
     isAdmin = true;
   } else {
     try {
@@ -323,12 +336,11 @@ async function initUserSession(user) {
     currentDisplayName = user.displayName || user.email.split("@")[0];
     await profileRef.set({
       displayName: currentDisplayName,
-      updatedAt: nowStamp
+      updatedAt: firebase.database.ServerValue.TIMESTAMP
     });
   }
   document.getElementById("headerDisplayName").textContent = currentDisplayName;
 
-  // Spielplan ausschließlich aus Firebase DB lesen
   db.ref("tippspiel/matches").on("value", (snap) => {
     const val = snap.val();
     MATCHES = Array.isArray(val) ? val : (val ? Object.values(val) : []);
@@ -346,7 +358,6 @@ async function initUserSession(user) {
     }
   });
 
-  // Sondertipp-Sperrstatus überwachen
   db.ref("tippspiel/sonderLocked").on("value", (snap) => {
     sonderLocked = snap.val() === true;
     applySonderLockUI();
@@ -408,7 +419,7 @@ async function saveDisplayName() {
     await currentUser.updateProfile({ displayName: newName });
     await db.ref("tippspiel/profiles/" + currentUser.uid).update({
       displayName: newName,
-      updatedAt: nowStamp
+      updatedAt: firebase.database.ServerValue.TIMESTAMP
     });
     currentDisplayName = newName;
     document.getElementById("headerDisplayName").textContent = newName;
@@ -446,9 +457,6 @@ function isMatchLocked(dateIso) {
 function isUnionTeam(name) {
   return (name || "").toLowerCase().includes("union");
 }
-
-// Tracks old matchdays the user manually clicked open so Firebase updates don't re-collapse them
-const manuallyExpandedMatchdays = new Set();
 
 async function saveMatchTip(matchId) {
   if (!currentUser) return;
@@ -488,7 +496,6 @@ function getMatchLiveState(match, res, tip, options = {}) {
   const isLive = !res || res.isLive === true;
   const pts = hasTip ? calculatePoints(tip, effectiveRes) : 0;
 
-  // 1. Header-Status (Live-Pille vs. Endstand vs. Anstoßzeit)
   const dateStr = new Date(match.date).toLocaleString("de-DE", {
     weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"
   });
@@ -498,7 +505,6 @@ function getMatchLiveState(match, res, tip, options = {}) {
       : (hideFinishedMetaLabel ? "" : `<span>Endstand: ${res.home} : ${res.away}</span>`))
     : `<span>Anstoß · ${dateStr} Uhr</span>`;
 
-  // 2. Punkte-Badge (inkl. gestrichelter Optik bei Live-Stand)
   let badgeClass = "badge p0";
   if (pts === 4) badgeClass = "badge p4";
   else if (pts === 3) badgeClass = "badge p3";
@@ -526,8 +532,8 @@ function renderCardTeamsHtml(match, res) {
   `;
 }
 
-// ==================== SPIELE & TIPPABGABE ====================
-function renderMatches() {
+// ==================== MEINE TIPPS (FOKUS AUF NÄCHSTES SPIEL, OHNE HISTORIE) ====================
+function renderMatches(showAllUpcoming = false) {
   const container = document.getElementById("matchesList");
   if (!container) return;
 
@@ -536,15 +542,36 @@ function renderMatches() {
     return;
   }
 
+  const activeOrUpcoming = MATCHES
+    .filter((m) => {
+      const res = officialResults[m.id];
+      const isFinished = res && res.isLive !== true;
+      return !isFinished;
+    })
+    .sort((a, b) => new Date(a.date) - new Date(b.date));
+
+  const nextMatchIndex = activeOrUpcoming.findIndex((m) => !isMatchLocked(m.date));
+  const sliceLimit = nextMatchIndex >= 0
+    ? Math.max(nextMatchIndex + 6, 6)
+    : 6;
+  const visibleMatches = showAllUpcoming
+    ? activeOrUpcoming
+    : activeOrUpcoming.slice(0, sliceLimit);
+
   container.innerHTML = "";
 
-  MATCHES.forEach((m) => {
+  if (visibleMatches.length === 0) {
+    container.innerHTML = `<div class="info-note">Aktuell stehen keine offenen Spiele mehr an.</div>`;
+    return;
+  }
+
+  visibleMatches.forEach((m, idx) => {
+    const isNextMatch = idx === nextMatchIndex;
     const locked = isMatchLocked(m.date);
     const tip = userTips[m.id] || { home: "", away: "" };
     const hasTip = tip.home !== "" && tip.away !== "";
     const res = officialResults[m.id];
     const state = getMatchLiveState(m, res, tip);
-    const isFinished = res && res.isLive !== true;
 
     let rivetClass = "rivet-status";
     if ((res || locked) && hasTip && state.pts > 0) rivetClass += " hit";
@@ -571,59 +598,39 @@ function renderMatches() {
       `;
     }
 
-    const cardHtml = `
-      <div class="plaque">
-        <span class="${rivetClass}"></span>
-        <div class="meta">
-          ${state.statusHtml}
-        </div>
-        ${renderCardTeamsHtml(m, null)}
-        ${bodyHtml}
+    const label = document.createElement("div");
+    label.className = "spieltag-label";
+    label.textContent = isNextMatch
+      ? `★ Nächstes Spiel · ${m.md}. Spieltag`
+      : `${m.md}. Spieltag`;
+    container.appendChild(label);
+
+    const card = document.createElement("div");
+    card.className = "plaque" + (isNextMatch ? " next-match-card" : "");
+    card.innerHTML = `
+      <span class="${rivetClass}"></span>
+      <div class="meta">
+        ${state.statusHtml}
       </div>
+      ${renderCardTeamsHtml(m, res)}
+      ${bodyHtml}
     `;
-
-    // Beendete Spiele kompakt in <details> einklappen
-    if (isFinished) {
-      const details = document.createElement("details");
-      details.className = "past-matchday-details";
-      if (manuallyExpandedMatchdays.has(m.id)) {
-        details.open = true;
-      }
-
-      details.addEventListener("toggle", () => {
-        if (details.open) manuallyExpandedMatchdays.add(m.id);
-        else manuallyExpandedMatchdays.delete(m.id);
-      });
-
-      details.innerHTML = `
-        <summary class="past-matchday-summary">
-          <div class="past-summary-left">
-            <span class="past-summary-chevron">▶</span>
-            <span>${m.md}. SpT · ${escapeHtml(m.home)} vs ${escapeHtml(m.away)}</span>
-          </div>
-          <div class="past-summary-right">
-            <span>${res.home}:${res.away}</span>
-            ${state.badgeHtml}
-          </div>
-        </summary>
-        ${cardHtml}
-      `;
-      container.appendChild(details);
-    } else {
-      // Laufende (Live) & kommende Spiele direkt offen anzeigen
-      const label = document.createElement("div");
-      label.className = "spieltag-label";
-      label.textContent = `${m.md}. Spieltag`;
-      container.appendChild(label);
-
-      const wrapper = document.createElement("div");
-      wrapper.innerHTML = cardHtml;
-      container.appendChild(wrapper.firstElementChild);
-    }
+    container.appendChild(card);
   });
+
+  if (!showAllUpcoming && activeOrUpcoming.length > visibleMatches.length) {
+    const moreBtn = document.createElement("button");
+    moreBtn.type = "button";
+    moreBtn.className = "tip-save-btn";
+    moreBtn.style.marginTop = "12px";
+    moreBtn.style.width = "100%";
+    moreBtn.textContent = `Weitere Spiele anzeigen (${activeOrUpcoming.length - visibleMatches.length} weitere)`;
+    moreBtn.onclick = () => renderMatches(true);
+    container.appendChild(moreBtn);
+  }
 }
 
-// ==================== MONKEY TIPPS (ALLE TIPPS NACH ANPFIFF) ====================
+// ==================== MONKEY TIPPS (ALLE TIPPS NACH ANPFIFF, INKL. HISTORIE) ====================
 async function renderMonkeyTipps() {
   const container = document.getElementById("monkeyTippsList");
   if (!container) return;
@@ -743,6 +750,304 @@ function calculatePoints(tip, res) {
   return 0;
 }
 
+function renderRelativeStandingsTable(md, standingsAtMd) {
+  const tableEl = document.getElementById("pointsHistoryRelativeTable");
+  if (!tableEl || !standingsAtMd.length) return;
+
+  const leaderPts = standingsAtMd[0].cumPts;
+
+  const rowsHtml = standingsAtMd.map((item, idx) => {
+    const isMe = item.uid === currentUser?.uid;
+    const diffToLeader = item.cumPts - leaderPts;
+    const diffToPrev = idx === 0 ? 0 : item.cumPts - standingsAtMd[idx - 1].cumPts;
+
+    const leadText = idx === 0
+      ? `<span class="rel-gap-lead leader">Spitze</span>`
+      : `<span class="rel-gap-lead gap">${diffToLeader} Pkt</span>`;
+
+    const prevText = idx === 0
+      ? `<span class="rel-gap-prev none">–</span>`
+      : `<span class="rel-gap-prev">${diffToPrev === 0 ? "±0" : `${diffToPrev} Pkt`}</span>`;
+
+    return `
+      <div class="rel-row ${isMe ? 'me' : ''}">
+        <div class="rel-pos">${idx + 1}.</div>
+        <div class="rel-player">
+          <span class="chart-swatch" style="background:${item.color};"></span>
+          <span class="rel-player-name">${escapeHtml(item.name)}${isMe ? " (du)" : ""}</span>
+          <span class="rel-total-hint">(${item.total} Ges.)</span>
+        </div>
+        <div class="rel-pts">${item.cumPts}${item.mdPts > 0 ? ` <small>+${item.mdPts}</small>` : ""}</div>
+        ${leadText}
+        ${prevText}
+      </div>
+    `;
+  }).join("");
+
+  tableEl.innerHTML = `
+    <div class="rel-head">
+      <div>#</div>
+      <div>Tipper (${md}. SpT)</div>
+      <div style="text-align:right;">SpT-Pkt</div>
+      <div style="text-align:right;">Abstand 1.</div>
+      <div style="text-align:right;">Zum Vord.</div>
+    </div>
+    ${rowsHtml}
+  `;
+}
+
+function updateChartInspector(index) {
+  const inspectorEl = document.getElementById("pointsHistoryInspector");
+  const { matchdays, series } = lastChartState;
+  if (!inspectorEl || !matchdays.length || !series.length) return;
+
+  const idx = (index === null || index === undefined || index < 0 || index >= matchdays.length)
+    ? matchdays.length - 1
+    : index;
+  lastChartState.selectedIndex = idx;
+
+  const md = matchdays[idx];
+  const standingsAtMd = series
+    .map((s) => ({
+      uid: s.uid,
+      name: s.name,
+      color: s.color,
+      total: s.total,
+      cumPts: s.values[idx] ?? 0,
+      mdPts: s.mdValues[idx] ?? 0
+    }))
+    .sort((a, b) => b.cumPts - a.cumPts || b.mdPts - a.mdPts || a.name.localeCompare(b.name));
+
+  const leader = standingsAtMd[0];
+  const prevLeader = idx > 0
+    ? series
+      .map((s) => ({ uid: s.uid, name: s.name, cumPts: s.values[idx - 1] ?? 0 }))
+      .sort((a, b) => b.cumPts - a.cumPts)[0]
+    : null;
+
+  const leaderChangeNote = (leader && prevLeader && prevLeader.uid !== leader.uid)
+    ? `Führungswechsel: ${leader.name} übernimmt`
+    : (leader ? `Spitze: ${leader.name} (${leader.cumPts})` : "");
+
+  inspectorEl.innerHTML = `
+    <div class="chart-inspector-title">
+      <span>${md}. Spieltag (kumuliert)</span>
+      <span class="chart-inspector-lead">${escapeHtml(leaderChangeNote)}</span>
+    </div>
+    <div class="chart-inspector-scores">
+      ${standingsAtMd.map((item) => `
+        <span class="chart-inspector-item" style="color:${item.uid === currentUser?.uid ? '#fca5a5' : 'var(--steel-line)'};">
+          <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${item.color};margin-right:4px;"></span>
+          <strong>${escapeHtml(item.name)}</strong>: ${item.cumPts} Pkt${item.mdPts > 0 ? ` (+${item.mdPts})` : ""}
+        </span>
+      `).join("")}
+    </div>
+  `;
+
+  document.querySelectorAll(".chart-md-btn").forEach((btn, bIdx) => {
+    btn.classList.toggle("active", bIdx === idx);
+  });
+
+  renderRelativeStandingsTable(md, standingsAtMd);
+}
+
+function selectChartMatchday(index) {
+  updateChartInspector(index);
+}
+
+function renderPointsHistoryChart(playerSeries, sortedMatches) {
+  const card = document.getElementById("pointsHistoryCard");
+  const chartEl = document.getElementById("pointsHistoryChart");
+  const chipsEl = document.getElementById("pointsHistoryMdChips");
+  const subEl = document.getElementById("pointsHistorySub");
+  if (!card || !chartEl) return;
+
+  const scoredMatches = sortedMatches.filter((m) => Boolean(officialResults[m.id]));
+  const matchdays = [...new Set(scoredMatches.map((m) => m.md))].sort((a, b) => a - b);
+
+  if (matchdays.length < 2 || playerSeries.length === 0) {
+    card.style.display = "none";
+    return;
+  }
+
+  card.style.display = "block";
+  if (subEl) {
+    subEl.textContent = `${matchdays[0]}.–${matchdays[matchdays.length - 1]}. SpT · ohne Sondertipps`;
+  }
+
+  const seriesWithPoints = playerSeries.map((p, idx) => {
+    let running = 0;
+    const mdValues = matchdays.map((md) => p.pointsByMd?.[md] || 0);
+    const values = mdValues.map((pts) => {
+      running += pts;
+      return running;
+    });
+    return {
+      ...p,
+      color: CHART_COLORS[idx % CHART_COLORS.length],
+      mdValues,
+      values
+    };
+  });
+
+  lastChartState = {
+    matchdays,
+    series: seriesWithPoints,
+    selectedIndex: matchdays.length - 1
+  };
+
+  const maxPts = Math.max(6, ...seriesWithPoints.flatMap((s) => s.values));
+  const width = 520;
+  const height = 215;
+  const padLeft = 36;
+  const padRight = 54;
+  const padTop = 18;
+  const padBottom = 28;
+  const plotW = width - padLeft - padRight;
+  const plotH = height - padTop - padBottom;
+
+  const xForIndex = (i) => {
+    if (matchdays.length === 1) return padLeft + plotW / 2;
+    return padLeft + (i / (matchdays.length - 1)) * plotW;
+  };
+  const yForValue = (v) => padTop + plotH - (v / maxPts) * plotH;
+
+  const gridTicks = [0, Math.round(maxPts / 2), maxPts];
+  const gridHtml = gridTicks.map((val) => {
+    const y = yForValue(val);
+    return `
+      <line x1="${padLeft}" y1="${y}" x2="${width - padRight}" y2="${y}"
+            stroke="rgba(242,238,227,0.14)" stroke-dasharray="3,3" stroke-width="1" />
+      <text x="${padLeft - 7}" y="${y + 4}" text-anchor="end"
+            font-family="IBM Plex Mono, monospace" font-size="10" fill="#A7B0B8">${val}</text>
+    `;
+  }).join("");
+
+  const md17Index = matchdays.indexOf(17);
+  const milestoneHtml = md17Index >= 0
+    ? (() => {
+      const x17 = xForIndex(md17Index);
+      return `
+          <line x1="${x17}" y1="${padTop - 4}" x2="${x17}" y2="${padTop + plotH}"
+                stroke="#F59E0B" stroke-dasharray="2,3" stroke-width="1.2" opacity="0.8" />
+          <text x="${x17 + 4}" y="${padTop + 8}"
+                font-family="IBM Plex Mono, monospace" font-size="9" fill="#F59E0B">HR</text>
+        `;
+    })()
+    : "";
+
+  const leaderSeries = [...seriesWithPoints].sort((a, b) => b.values[b.values.length - 1] - a.values[a.values.length - 1])[0];
+  let areaHtml = "";
+  if (leaderSeries) {
+    const baseY = yForValue(0).toFixed(1);
+    const firstX = xForIndex(0).toFixed(1);
+    const lastX = xForIndex(leaderSeries.values.length - 1).toFixed(1);
+    const lineCoords = leaderSeries.values
+      .map((v, i) => `${xForIndex(i).toFixed(1)},${yForValue(v).toFixed(1)}`)
+      .join(" ");
+    areaHtml = `
+      <defs>
+        <linearGradient id="leaderAreaGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${leaderSeries.color}" stop-opacity="0.24" />
+          <stop offset="100%" stop-color="${leaderSeries.color}" stop-opacity="0.01" />
+        </linearGradient>
+      </defs>
+      <polygon points="${firstX},${baseY} ${lineCoords} ${lastX},${baseY}" fill="url(#leaderAreaGrad)" />
+    `;
+  }
+
+  const step = Math.max(1, Math.ceil(matchdays.length / 7));
+  const xLabelsHtml = matchdays.map((md, i) => {
+    if (i % step !== 0 && i !== matchdays.length - 1) return "";
+    const x = xForIndex(i);
+    return `
+      <text x="${x}" y="${height - 7}" text-anchor="middle"
+            font-family="IBM Plex Mono, monospace" font-size="10" fill="#A7B0B8">${md}</text>
+    `;
+  }).join("");
+
+  const orderedForSvg = seriesWithPoints
+    .slice()
+    .sort((a, b) => (a.uid === currentUser?.uid ? 1 : 0) - (b.uid === currentUser?.uid ? 1 : 0));
+
+  const linesHtml = orderedForSvg.map((s) => {
+    const isMe = s.uid === currentUser?.uid;
+    const ptsAttr = s.values.map((v, i) => `${xForIndex(i).toFixed(1)},${yForValue(v).toFixed(1)}`).join(" ");
+    const lastIdx = s.values.length - 1;
+    const lastVal = s.values[lastIdx];
+    const lastX = xForIndex(lastIdx).toFixed(1);
+    const lastY = yForValue(lastVal).toFixed(1);
+    return `
+      <polyline fill="none" stroke="${s.color}"
+                stroke-width="${isMe ? 3 : 2}"
+                stroke-opacity="${isMe ? 1 : 0.85}"
+                stroke-linecap="round" stroke-linejoin="round"
+                points="${ptsAttr}" />
+      <circle cx="${lastX}" cy="${lastY}" r="${isMe ? 4.2 : 3}" fill="${s.color}" />
+      <text x="${Number(lastX) + 7}" y="${Number(lastY) + 3.5}"
+            font-family="IBM Plex Mono, monospace" font-size="10"
+            font-weight="${isMe ? '700' : '500'}" fill="${isMe ? '#fff' : s.color}">${lastVal}</text>
+    `;
+  }).join("");
+
+  const leadChangesHtml = [];
+  for (let i = 1; i < matchdays.length; i++) {
+    const prevTop = [...seriesWithPoints]
+      .sort((a, b) => b.values[i - 1] - a.values[i - 1])[0];
+    const currSorted = [...seriesWithPoints]
+      .sort((a, b) => b.values[i] - a.values[i]);
+    const currTop = currSorted[0];
+    const isTiedAtTop = currSorted.length > 1 && currSorted[1].values[i] === currTop.values[i];
+
+    if (prevTop && currTop && prevTop.uid !== currTop.uid && !isTiedAtTop) {
+      const cx = xForIndex(i);
+      const cy = yForValue(currTop.values[i]) - 9;
+      leadChangesHtml.push(`
+        <polygon points="${cx},${cy - 4} ${cx - 4},${cy + 2.5} ${cx + 4},${cy + 2.5}"
+                 fill="#F59E0B" stroke="#16231A" stroke-width="0.8">
+          <title>Führungswechsel: ${escapeHtml(currTop.name)} (${matchdays[i]}. SpT)</title>
+        </polygon>
+      `);
+    }
+  }
+
+  const colW = matchdays.length > 1 ? plotW / (matchdays.length - 1) : plotW;
+  const hitZonesHtml = matchdays.map((md, i) => {
+    const centerX = xForIndex(i);
+    const rectX = Math.max(padLeft, centerX - colW / 2);
+    const rectW = Math.min(width - padRight - rectX, colW);
+    return `
+      <rect x="${rectX.toFixed(1)}" y="${padTop}" width="${Math.max(12, rectW).toFixed(1)}" height="${plotH}"
+            fill="transparent" style="cursor:pointer;"
+            onmouseenter="selectChartMatchday(${i})"
+            onclick="selectChartMatchday(${i})">
+        <title>${md}. Spieltag anzeigen</title>
+      </rect>
+    `;
+  }).join("");
+
+  chartEl.innerHTML = `
+    <svg class="history-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Spieltags-Verlauf über die Spieltage">
+      ${gridHtml}
+      ${milestoneHtml}
+      ${areaHtml}
+      ${xLabelsHtml}
+      ${linesHtml}
+      ${leadChangesHtml.join("")}
+      ${hitZonesHtml}
+    </svg>
+  `;
+
+  if (chipsEl) {
+    chipsEl.innerHTML = matchdays.map((md, i) => `
+      <button type="button" class="chart-md-btn ${i === matchdays.length - 1 ? 'active' : ''}"
+              onclick="selectChartMatchday(${i})">${md}. SpT</button>
+    `).join("");
+  }
+
+  updateChartInspector(matchdays.length - 1);
+}
+
 async function renderLeaderboard() {
   const tbody = document.getElementById("leaderboardBody");
   if (!tbody) return;
@@ -750,7 +1055,6 @@ async function renderLeaderboard() {
   tbody.innerHTML = `<div class="board-empty">Lade Tabelle…</div>`;
 
   try {
-    // 1. Profile, Ergebnisse und Sonderergebnisse parallel laden
     const [profilesSnap, resultsSnap, sPlatzSnap, sHrSnap, sTsSnap] = await Promise.all([
       db.ref("tippspiel/profiles").once("value"),
       db.ref("tippspiel/results").once("value"),
@@ -768,10 +1072,14 @@ async function renderLeaderboard() {
     const uids = Object.keys(profiles);
     if (uids.length === 0) {
       tbody.innerHTML = `<div class="board-empty">Noch keine Tipper registriert.</div>`;
+      const chartCard = document.getElementById("pointsHistoryCard");
+      if (chartCard) chartCard.style.display = "none";
       return;
     }
 
-    // 2. Tipps und Sondertipps pro registriertem Spieler laden
+    const sortedMatches = [...MATCHES].sort((a, b) => a.md - b.md || new Date(a.date) - new Date(b.date));
+    const matchById = Object.fromEntries(sortedMatches.map((m) => [m.id, m]));
+
     const rows = await Promise.all(uids.map(async (uid) => {
       const name = profiles[uid]?.displayName || "Unbekannt";
       const [tipsSnap, pSnap, hrSnap, tsSnap] = await Promise.all([
@@ -783,6 +1091,7 @@ async function renderLeaderboard() {
 
       const tips = tipsSnap.val() || {};
       let exact = 0, total = 0;
+      const pointsByMd = {};
 
       Object.keys(results).forEach((mId) => {
         const res = results[mId];
@@ -791,13 +1100,17 @@ async function renderLeaderboard() {
         const pts = calculatePoints(tip, res);
         total += pts;
         if (pts === 4) exact++;
+        const md = matchById[mId]?.md;
+        if (md) {
+          pointsByMd[md] = (pointsByMd[md] || 0) + pts;
+        }
       });
 
       if (sPlatz && Number(pSnap.val()) === Number(sPlatz)) total += 10;
       if (sHr && Number(hrSnap.val()) === Number(sHr)) total += 8;
       if (sTs && (tsSnap.val() || "").toString().trim().toLowerCase() === sTs) total += 8;
 
-      return { uid, name, exact, total };
+      return { uid, name, exact, total, pointsByMd };
     }));
 
     rows.sort((a, b) => b.total - a.total || b.exact - a.exact || a.name.localeCompare(b.name));
@@ -810,6 +1123,8 @@ async function renderLeaderboard() {
         <div class="pts">${r.total}</div>
       </div>
     `).join("");
+
+    renderPointsHistoryChart(rows, sortedMatches);
   } catch (err) {
     console.error("Fehler beim Laden der Tabelle:", err);
     tbody.innerHTML = `<div class="board-empty" style="color:var(--red);">Fehler beim Laden der Tabelle: ${escapeHtml(err.message || err.code || "Unbekannt")}</div>`;
@@ -846,8 +1161,8 @@ function renderAdminMatches() {
     card.innerHTML = `
       <div class="teams">
         ${m.md}. SpT ·
-        <span class="${isUnionTeam(m.home) ? 'u' : ''}">${m.home}</span> :
-        <span class="${isUnionTeam(m.away) ? 'u' : ''}">${m.away}</span>
+        <span class="${isUnionTeam(m.home) ? 'u' : ''}">${escapeHtml(m.home)}</span> :
+        <span class="${isUnionTeam(m.away) ? 'u' : ''}">${escapeHtml(m.away)}</span>
       </div>
       <div class="res-row">
         <input type="number" id="adm_${m.id}_h" min="0" max="20" value="${res.home}" placeholder="–">
@@ -895,7 +1210,7 @@ async function saveAdminSonder(nodeName, inputId, asNumber) {
 }
 
 function escapeHtml(str) {
-  return str.replace(/[&<>"']/g, (c) => ({
+  return String(str).replace(/[&<>"']/g, (c) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   }[c]));
 }

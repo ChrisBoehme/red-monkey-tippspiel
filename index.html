@@ -125,13 +125,13 @@
     </div>
 
     <nav class="tabs">
-      <button class="tab active" data-view="tipps" onclick="switchView('tipps')">Meine Tipps</button>
-      <button class="tab" data-view="tabelle" onclick="switchView('tabelle')">Monkey Tabelle</button>
-      <button class="tab" data-view="monkeytipps" onclick="switchView('monkeytipps')">Monkey Tipps</button>
-      <button class="tab" data-view="sonder" onclick="switchView('sonder')">Sonder Tipps</button>
-      <button class="tab" data-view="regeln" onclick="switchView('regeln')">Mokey Regeln</button>
-      <button class="tab" id="navAdminBtn" data-view="admin" style="display:none;" onclick="switchView('admin')">Monkey
-        Admin</button>
+      <button class="tab active" data-view="tipps" onclick="switchView('tipps')">Meine</br>Tipps</button>
+      <button class="tab" data-view="tabelle" onclick="switchView('tabelle')">Monkey</br>Tabelle</button>
+      <button class="tab" data-view="monkeytipps" onclick="switchView('monkeytipps')">Monkey</br>Tipps</button>
+      <button class="tab" data-view="sonder" onclick="switchView('sonder')">Sonder</br>Tipps</button>
+      <button class="tab" data-view="regeln" onclick="switchView('regeln')">Mokey</br>Regeln</button>
+      <button class="tab" id="navAdminBtn" data-view="admin" style="display:none;"
+        onclick="switchView('admin')">Monkey</br>Admin</button>
     </nav>
 
     <main class="content">
@@ -159,6 +159,18 @@
             <div style="text-align:center;">Pkt</div>
           </div>
           <div id="leaderboardBody"></div>
+        </div>
+
+        <!-- AUFGEWERTETES PUNKTEVERLAUF-CHART -->
+        <div class="chart-card" id="pointsHistoryCard" style="display:none;">
+          <div class="chart-header">
+            <span class="spieltag-label" style="margin:0;">Spieltags-Verlauf</span>
+            <span class="chart-sub" id="pointsHistorySub">Spieltage</span>
+          </div>
+          <div id="pointsHistoryInspector" class="chart-inspector"></div>
+          <div id="pointsHistoryChart"></div>
+          <div id="pointsHistoryMdChips" class="chart-md-chips"></div>
+          <div id="pointsHistoryRelativeTable" class="relative-board"></div>
         </div>
       </section>
 

@@ -177,9 +177,9 @@
     "ol_2008": { "home": 1, "away": 3 }
   },
   "sonderLocked": false,
-  "sonderergebnis": 8,
-  "sonderergebnis_hr": 26,
-  "sonderergebnis_ts": "Ilic",
+  "sonderergebnis": -1,
+  "sonderergebnis_hr": -1,
+  "sonderergebnis_ts": "XXX",
   "sondertipp:local-admin": "8",
   "sondertipp_hr:local-admin": "26",
   "sondertipp_ts:local-admin": "Ilic",
