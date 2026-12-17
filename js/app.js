@@ -855,24 +855,26 @@ function selectChartMatchday(index) {
   updateChartInspector(index);
 }
 
-function renderPointsHistoryChart(playerSeries, sortedMatches) {
+function renderPointsHistoryChart(playerSeries, sortedMatches, tippedMatchIds = new Set()) {
   const card = document.getElementById("pointsHistoryCard");
   const chartEl = document.getElementById("pointsHistoryChart");
   const chipsEl = document.getElementById("pointsHistoryMdChips");
   const subEl = document.getElementById("pointsHistorySub");
   if (!card || !chartEl) return;
 
-  const scoredMatches = sortedMatches.filter((m) => Boolean(officialResults[m.id]));
+  const scoredMatches = sortedMatches.filter(
+    (m) => Boolean(officialResults[m.id]) && tippedMatchIds.has(m.id)
+  );
   const matchdays = [...new Set(scoredMatches.map((m) => m.md))].sort((a, b) => a - b);
 
-  if (matchdays.length < 2 || playerSeries.length === 0) {
+  if (matchdays.length < 1 || playerSeries.length === 0) {
     card.style.display = "none";
     return;
   }
 
   card.style.display = "block";
   if (subEl) {
-    subEl.textContent = `${matchdays[0]}.–${matchdays[matchdays.length - 1]}. SpT · ohne Sondertipps`;
+    subEl.textContent = `${matchdays[0]}.–${matchdays[matchdays.length - 1]}. SpT · ohne leere SpT`;
   }
 
   const seriesWithPoints = playerSeries.map((p, idx) => {
@@ -1219,11 +1221,14 @@ async function renderLeaderboard() {
       tbody.innerHTML = `<div class="board-empty">Noch keine Tipper registriert.</div>`;
       const chartCard = document.getElementById("pointsHistoryCard");
       if (chartCard) chartCard.style.display = "none";
+      const catCard = document.getElementById("specialCategoriesCard");
+      if (catCard) catCard.style.display = "none";
       return;
     }
 
     const sortedMatches = [...MATCHES].sort((a, b) => a.md - b.md || new Date(a.date) - new Date(b.date));
     const matchById = Object.fromEntries(sortedMatches.map((m) => [m.id, m]));
+    const tippedMatchIds = new Set();
 
     const rows = await Promise.all(uids.map(async (uid) => {
       const name = profiles[uid]?.displayName || "Unbekannt";
@@ -1245,15 +1250,18 @@ async function renderLeaderboard() {
         const res = results[mId];
         const tip = tips[mId];
         if (!res || !tip || tip.home === "" || tip.away === "") return;
+
+        tippedMatchIds.add(mId);
         const pts = calculatePoints(tip, res);
         total += pts;
         if (pts === 4) exact++;
 
         const match = matchById[mId];
+        const md = match?.md || res.md || 0;
+        if (md) {
+          pointsByMd[md] = (pointsByMd[md] || 0) + pts;
+        }
         if (match) {
-          if (match.md) {
-            pointsByMd[match.md] = (pointsByMd[match.md] || 0) + pts;
-          }
           if (isUnionTeam(match.home)) {
             homePts += pts;
             if (pts === 4) homeExact++;
@@ -1264,9 +1272,15 @@ async function renderLeaderboard() {
         }
       });
 
-      if (sPlatz && Number(pSnap.val()) === Number(sPlatz)) sonderPts += 10;
-      if (sHr && Number(hrSnap.val()) === Number(sHr)) sonderPts += 8;
-      if (sTs && (tsSnap.val() || "").toString().trim().toLowerCase() === sTs) sonderPts += 8;
+      if (sPlatz !== null && sPlatz !== undefined && sPlatz !== "" && Number(pSnap.val()) === Number(sPlatz)) {
+        sonderPts += 10;
+      }
+      if (sHr !== null && sHr !== undefined && sHr !== "" && Number(hrSnap.val()) === Number(sHr)) {
+        sonderPts += 8;
+      }
+      if (sTs && (tsSnap.val() || "").toString().trim().toLowerCase() === sTs) {
+        sonderPts += 8;
+      }
       total += sonderPts;
 
       return { uid, name, exact, total, homePts, homeExact, awayPts, awayExact, sonderPts, pointsByMd };
@@ -1274,22 +1288,8 @@ async function renderLeaderboard() {
 
     rows.sort((a, b) => b.total - a.total || b.exact - a.exact || a.name.localeCompare(b.name));
 
-    tbody.innerHTML = rows.map((r, idx) => `
-      <div class="board-row ${idx === 0 ? 'rank1' : ''}">
-        <div class="rank">${idx + 1}</div>
-        <div class="name ${r.uid === currentUser?.uid ? 'me' : ''}">${escapeHtml(r.name)}</div>
-        <div class="hits">${r.exact}</div>
-        <div class="pts">${r.total}</div>
-      </div>
-    `).join("");
-
-    // 1. Oben: Dynamischer Spieltags-Verlauf + relative Spieltagstabelle
-    renderPointsHistoryChart(rows, sortedMatches);
-
-    // 2. Mitte: Spezialwertungen & Jäger
+    renderPointsHistoryChart(rows, sortedMatches, tippedMatchIds);
     renderSpecialCategories(rows);
-
-    // 3. Unten: Siegertreppchen (Top 3) + kompakte restliche Plätze ab Rang 4
     renderOverallPodium(rows);
   } catch (err) {
     console.error("Fehler beim Laden der Tabelle:", err);
